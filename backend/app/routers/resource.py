@@ -99,7 +99,9 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    entry, message = service.run_action(
+        entry_id, payload.action.strip(), actor=payload.actor, extra=payload.extra
+    )
     return ActionResult(ok=entry is not None, message=message, entry=entry)
 
 
@@ -152,3 +154,9 @@ def system_health() -> dict[str, Any]:
 def cross_snapshot() -> dict[str, Any]:
     """全局跨模块数据快照，供前端仪表板使用"""
     return cross.cross_snapshot()
+
+
+@cross_router.get("/signoff-trace")
+def signoff_trace(process_id: int | None = Query(default=None)) -> dict[str, Any]:
+    """返工签核全链路追溯：凭证、交接单、原交验、初次施工签章"""
+    return cross.signoff_trace(process_id)

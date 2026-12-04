@@ -38,10 +38,11 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  actor?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, actor: actor?.trim() ? actor.trim() : null }),
   })
   return await response.json()
 }
@@ -66,5 +67,24 @@ export async function downloadEntries(
 export async function loadOverview(): Promise<OverviewResult> {
   const response = await request('/api/overview')
   if (!response.ok) throw new Error('运营概览读取失败')
+  return await response.json()
+}
+
+export type SignoffTrace = {
+  total: number
+  traces: Array<{
+    实施记录: Record<string, string | number | null>
+    修复工艺: string
+    工艺签核凭证: Array<Record<string, string | number | null>>
+    签核交接单: Array<Record<string, string | number | null>>
+    原交验: Record<string, string | number | null> | null
+    初次施工签章: Record<string, string | null>
+  }>
+}
+
+export async function fetchSignoffTrace(processId?: number): Promise<SignoffTrace> {
+  const query = processId ? `?process_id=${processId}` : ''
+  const response = await request(`/api/cross/signoff-trace${query}`)
+  if (!response.ok) throw new Error('签核追溯数据读取失败')
   return await response.json()
 }

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from app.services.base import BaseModuleService
 from app.services.artifact_register import ArtifactRegisterService
+from app.services.craft_credential import CraftCredentialService
 from app.services.damage_assess import DamageAssessService
 from app.services.material_analysis import MaterialAnalysisService
 from app.services.restore_plan import RestorePlanService
 from app.services.restore_process import RestoreProcessService
 from app.services.restore_accept import RestoreAcceptService
+from app.services.signoff_handoff import SignoffHandoffService
 from app.services.env_monitor import EnvMonitorService
 from app.services.pest_control import PestControlService
 from app.services.exhibit_plan import ExhibitPlanService
@@ -23,11 +25,13 @@ from app.services.standard_reg import StandardRegService
 
 SERVICES: dict[str, BaseModuleService] = {
     "artifact_register": ArtifactRegisterService(),
+    "craft_credential": CraftCredentialService(),
     "damage_assess": DamageAssessService(),
     "material_analysis": MaterialAnalysisService(),
     "restore_plan": RestorePlanService(),
     "restore_process": RestoreProcessService(),
     "restore_accept": RestoreAcceptService(),
+    "signoff_handoff": SignoffHandoffService(),
     "env_monitor": EnvMonitorService(),
     "pest_control": PestControlService(),
     "exhibit_plan": ExhibitPlanService(),

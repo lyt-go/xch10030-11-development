@@ -455,3 +455,104 @@ def cross_snapshot() -> dict[str, Any]:
         sn[name] = {"total": len(rows), "by_status": by_status,
                      "abnormal": sum(1 for r in rows if r.get("abnormal"))}
     return sn
+
+
+# ── 返工签核追溯链路 ────────────────────────────────────────────────
+
+
+def signoff_trace(process_id: int | None = None) -> dict[str, Any]:
+    """返工签核全链路追溯：实施记录 → 工艺凭证 → 交接凭据 → 原交验 → 初次施工签章。
+
+    任何改派都不删除历史交接单，因此之前的开始办理凭据可在此完整查回；
+    现场原签章按初次施工记录（初施工签核人/初施工签章编号/原交验记录）回溯。
+    """
+    process_rows = _rows("restore_process")
+    if process_id is not None:
+        process_rows = [row for row in process_rows if int(row.get("id", -1)) == int(process_id)]
+
+    credential_rows = _rows("craft_credential")
+    handoff_rows = _rows("signoff_handoff")
+    accept_rows = _rows("restore_accept")
+    plan_rows = _rows("restore_plan")
+
+    traces: list[dict[str, Any]] = []
+    for process in process_rows:
+        ref = f"RP-{process.get('id')} {process.get('操作步骤', '')}".strip()
+        plan_ref = str(process.get("关联方案", ""))
+        plan = next(
+            (row for row in plan_rows if str(row.get("关联藏品", "")) and str(row.get("关联藏品", "")) in plan_ref),
+            None,
+        )
+        craft = str(plan.get("修复工艺", "")) if plan else ""
+        operator = str(process.get("操作人", ""))
+
+        # 与该返工操作人/工艺相关的全部凭证（含已失效，体现原指导人失格留痕）
+        credentials = [
+            {
+                "id": row.get("id"), "凭证编号": row.get("凭证编号"),
+                "操作人": row.get("操作人"), "修复工艺": row.get("修复工艺"),
+                "指导人": row.get("指导人"), "指导资格": row.get("指导资格"),
+                "status": row.get("status"),
+            }
+            for row in credential_rows
+            if str(row.get("操作人", "")) == operator
+            and (not craft or str(row.get("修复工艺", "")) == craft)
+        ]
+
+        # 交接单全量保留：领取单、等候单、迟到凭据、检验包、开始办理凭据、签核指派单
+        handoffs = [
+            {
+                "id": row.get("id"), "单据编号": row.get("单据编号"),
+                "单据类型": row.get("单据类型"), "经办人": row.get("经办人"),
+                "指导人": row.get("指导人"), "凭据说明": row.get("凭据说明"),
+                "来源单据": row.get("来源单据"), "办理日期": row.get("办理日期"),
+                "status": row.get("status"),
+            }
+            for row in handoff_rows
+            if str(row.get("关联实施", "")) == ref
+        ]
+
+        # 原交验：从实施记录登记的原交验记录回溯，实做证据继续有效
+        accept_ref = str(process.get("原交验记录", ""))
+        original_accept = None
+        if accept_ref:
+            original_accept = next(
+                (
+                    {
+                        "id": row.get("id"), "关联方案": row.get("关联方案"),
+                        "验收项目": row.get("验收项目"), "验收结果": row.get("验收结果"),
+                        "整改意见": row.get("整改意见"), "验收人": row.get("验收人"),
+                        "status": row.get("status"),
+                    }
+                    for row in accept_rows
+                    if accept_ref in str(row.get("关联方案", ""))
+                       or f"RA-{row.get('id')}" in accept_ref
+                ),
+                None,
+            )
+
+        traces.append({
+            "实施记录": {
+                "id": process.get("id"),
+                "关联方案": process.get("关联方案"),
+                "操作步骤": process.get("操作步骤"),
+                "操作人": process.get("操作人"),
+                "status": process.get("status"),
+                "指派签核人": process.get("指派签核人"),
+                "匹配凭证编号": process.get("匹配凭证编号"),
+                "结工签核人": process.get("结工签核人"),
+                "结工凭证编号": process.get("结工凭证编号"),
+            },
+            "修复工艺": craft,
+            "工艺签核凭证": credentials,
+            "签核交接单": handoffs,
+            "原交验": original_accept,
+            "初次施工签章": {
+                "初施工签核人": process.get("初施工签核人"),
+                "初施工签章编号": process.get("初施工签章编号"),
+                "原交验记录": process.get("原交验记录"),
+                "说明": "按初次施工记录查回，返工指导资格变化不更换签发人",
+            },
+        })
+
+    return {"total": len(traces), "traces": traces}
